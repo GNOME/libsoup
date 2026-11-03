@@ -228,7 +228,7 @@ check_hex_urp (SoupAuthDomain    *domain,
 		soup_auth_domain_digest_get_instance_private (SOUP_AUTH_DOMAIN_DIGEST (domain));
 	const char *uri, *qop, *realm, *msg_username;
 	const char *nonce, *nc, *cnonce, *response;
-	char hex_a1[33], computed_response[33];
+	char hex_a1[SOUP_AUTH_DIGEST_HEX_SIZE], computed_response[SOUP_AUTH_DIGEST_HEX_SIZE];
 	int nonce_count;
 	GUri *dig_uri, *req_uri;
 	SoupDigestNonceInfo *nonce_info;
@@ -306,7 +306,8 @@ check_hex_urp (SoupAuthDomain    *domain,
 	if (!soup_auth_digest_compute_hex_a1 (hex_urp,
 					      SOUP_AUTH_DIGEST_ALGORITHM_MD5,
 					      nonce, cnonce, hex_a1) ||
-	    !soup_auth_digest_compute_response (soup_server_message_get_method (msg),
+	    !soup_auth_digest_compute_response (SOUP_AUTH_DIGEST_ALGORITHM_MD5,
+						soup_server_message_get_method (msg),
 						uri,
 						hex_a1,
 						SOUP_AUTH_DIGEST_QOP_AUTH,
@@ -451,9 +452,10 @@ soup_auth_domain_digest_encode_password (const char *username,
 					 const char *realm,
 					 const char *password)
 {
-	char hex_urp[33];
+	char hex_urp[SOUP_AUTH_DIGEST_HEX_SIZE];
 
-	if (!soup_auth_digest_compute_hex_urp (username, realm, password, hex_urp))
+	if (!soup_auth_digest_compute_hex_urp (SOUP_AUTH_DIGEST_ALGORITHM_MD5,
+					       username, realm, password, hex_urp))
 		return NULL;
 	return g_strdup (hex_urp);
 }
@@ -467,7 +469,7 @@ soup_auth_domain_digest_check_password (SoupAuthDomain    *domain,
 	const char *header;
 	GHashTable *params;
 	const char *msg_username;
-	char hex_urp[33];
+	char hex_urp[SOUP_AUTH_DIGEST_HEX_SIZE];
 	gboolean accept;
 
 	header = soup_message_headers_get_one_common (soup_server_message_get_request_headers (msg),
@@ -485,7 +487,8 @@ soup_auth_domain_digest_check_password (SoupAuthDomain    *domain,
 		return FALSE;
 	}
 
-	if (soup_auth_digest_compute_hex_urp (username,
+	if (soup_auth_digest_compute_hex_urp (SOUP_AUTH_DIGEST_ALGORITHM_MD5,
+					      username,
 					      soup_auth_domain_get_realm (domain),
 					      password, hex_urp))
 		accept = check_hex_urp (domain, msg, params, username, hex_urp);

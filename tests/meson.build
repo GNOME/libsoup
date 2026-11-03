@@ -89,6 +89,7 @@ tests = [
   {'name': 'cookies',
    'dependencies': [sqlite_dep]},
   {'name': 'date'},
+  {'name': 'digest-algorithms'},
   {'name': 'digest-nonce-replay'},
   {'name': 'forms'},
   {'name': 'header-parsing'},

@@ -61,7 +61,7 @@ do_digest_nonce_replay_test (void)
 	const char *www_authenticate;
 	GHashTable *challenge_params;
 	const char *nonce;
-	char hex_urp[33], response[33];
+	char hex_urp[SOUP_AUTH_DIGEST_HEX_SIZE], response[SOUP_AUTH_DIGEST_HEX_SIZE];
 	char *authorization;
 
 	server = soup_test_server_new (SOUP_TEST_SERVER_IN_THREAD);
@@ -93,8 +93,10 @@ do_digest_nonce_replay_test (void)
 	g_object_unref (msg);
 
 	/* Hand-compute a valid Authorization header for that nonce. */
-	soup_auth_digest_compute_hex_urp ("user", REALM, "password", hex_urp);
-	soup_auth_digest_compute_response ("GET", "/protected", hex_urp,
+	soup_auth_digest_compute_hex_urp (SOUP_AUTH_DIGEST_ALGORITHM_MD5,
+					  "user", REALM, "password", hex_urp);
+	soup_auth_digest_compute_response (SOUP_AUTH_DIGEST_ALGORITHM_MD5,
+					   "GET", "/protected", hex_urp,
 					   SOUP_AUTH_DIGEST_QOP_AUTH,
 					   nonce, "clientnonce", 1, response);
 	authorization = g_strdup_printf (

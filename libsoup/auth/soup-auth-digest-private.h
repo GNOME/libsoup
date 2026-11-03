@@ -1,14 +1,18 @@
-
 #pragma once
 
 #include "auth/soup-auth-digest.h"
 
 /* Utility routines (also used by SoupAuthDomainDigest) */
 
+/* Big enough for a hex SHA-256 digest */
+#define SOUP_AUTH_DIGEST_HEX_SIZE 65
+
 typedef enum {
 	SOUP_AUTH_DIGEST_ALGORITHM_NONE,
 	SOUP_AUTH_DIGEST_ALGORITHM_MD5,
-	SOUP_AUTH_DIGEST_ALGORITHM_MD5_SESS
+	SOUP_AUTH_DIGEST_ALGORITHM_MD5_SESS,
+	SOUP_AUTH_DIGEST_ALGORITHM_SHA256,
+	SOUP_AUTH_DIGEST_ALGORITHM_SHA256_SESS
 } SoupAuthDigestAlgorithm;
 
 typedef enum {
@@ -22,20 +26,22 @@ char                    *soup_auth_digest_get_algorithm   (SoupAuthDigestAlgorit
 SoupAuthDigestQop        soup_auth_digest_parse_qop       (const char *qop);
 char                    *soup_auth_digest_get_qop         (SoupAuthDigestQop qop);
 
-gboolean soup_auth_digest_compute_hex_urp  (const char              *username,
+gboolean soup_auth_digest_compute_hex_urp  (SoupAuthDigestAlgorithm  algorithm,
+					    const char              *username,
 					    const char              *realm,
 					    const char              *password,
-					    char                     hex_urp[33]);
+					    char                     hex_urp[SOUP_AUTH_DIGEST_HEX_SIZE]);
 gboolean soup_auth_digest_compute_hex_a1   (const char              *hex_urp,
 					    SoupAuthDigestAlgorithm  algorithm,
 					    const char              *nonce,
 					    const char              *cnonce,
-					    char                     hex_a1[33]);
-gboolean soup_auth_digest_compute_response (const char              *method,
+					    char                     hex_a1[SOUP_AUTH_DIGEST_HEX_SIZE]);
+gboolean soup_auth_digest_compute_response (SoupAuthDigestAlgorithm  algorithm,
+					    const char              *method,
 					    const char              *uri,
 					    const char              *hex_a1,
 					    SoupAuthDigestQop        qop,
 					    const char              *nonce,
 					    const char              *cnonce,
 					    int                      nc,
-					    char                     response[33]);
+					    char                     response[SOUP_AUTH_DIGEST_HEX_SIZE]);
