@@ -43,7 +43,7 @@ typedef struct {
 	SoupAuthDigestQop        qop;
 } SoupAuthDigestPrivate;
 
-static void recompute_hex_a1 (SoupAuthDigestPrivate *priv);
+static gboolean recompute_hex_a1 (SoupAuthDigestPrivate *priv);
 
 /**
  * SoupAuthDigest:
@@ -178,9 +178,8 @@ soup_auth_digest_update (SoupAuth *auth, SoupMessage *msg,
 
         if (ok) {
                 stale = g_hash_table_lookup (auth_params, "stale");
-                if (stale && !g_ascii_strcasecmp (stale, "TRUE") && *priv->hex_urp)
-                        recompute_hex_a1 (priv);
-                else {
+                if (!(stale && !g_ascii_strcasecmp (stale, "TRUE") && *priv->hex_urp &&
+                      recompute_hex_a1 (priv))) {
                         g_clear_pointer (&priv->user, g_free);
                         g_clear_pointer (&priv->cnonce, g_free);
                         memset (priv->hex_urp, 0, sizeof (priv->hex_urp));
@@ -239,7 +238,7 @@ soup_auth_digest_get_protection_space (SoupAuth *auth, GUri *source_uri)
 	return space;
 }
 
-void
+gboolean
 soup_auth_digest_compute_hex_urp (const char *username,
 				  const char *realm,
 				  const char *password,
@@ -247,7 +246,10 @@ soup_auth_digest_compute_hex_urp (const char *username,
 {
 	GChecksum *checksum;
 
+	/* MD5 can be unavailable, e.g. when GLib refuses it in FIPS mode */
 	checksum = g_checksum_new (G_CHECKSUM_MD5);
+	if (!checksum)
+		return FALSE;
 	g_checksum_update (checksum, (guchar *)username, strlen (username));
 	g_checksum_update (checksum, (guchar *)":", 1);
 	g_checksum_update (checksum, (guchar *)realm, strlen (realm));
@@ -255,9 +257,10 @@ soup_auth_digest_compute_hex_urp (const char *username,
 	g_checksum_update (checksum, (guchar *)password, strlen (password));
         g_strlcpy (hex_urp, g_checksum_get_string (checksum), 33);
 	g_checksum_free (checksum);
+	return TRUE;
 }
 
-void
+gboolean
 soup_auth_digest_compute_hex_a1 (const char              *hex_urp,
 				 SoupAuthDigestAlgorithm  algorithm,
 				 const char              *nonce,
@@ -272,6 +275,7 @@ soup_auth_digest_compute_hex_a1 (const char              *hex_urp,
 		 * but you'd be wrong.
 		 */
 		memcpy (hex_a1, hex_urp, 33);
+		return TRUE;
 	} else {
 		GChecksum *checksum;
 
@@ -280,6 +284,8 @@ soup_auth_digest_compute_hex_a1 (const char              *hex_urp,
                 g_assert (nonce && cnonce);
 
 		checksum = g_checksum_new (G_CHECKSUM_MD5);
+		if (!checksum)
+			return FALSE;
 		g_checksum_update (checksum, (guchar *)hex_urp, strlen (hex_urp));
 		g_checksum_update (checksum, (guchar *)":", 1);
 		g_checksum_update (checksum, (guchar *)nonce, strlen (nonce));
@@ -287,17 +293,18 @@ soup_auth_digest_compute_hex_a1 (const char              *hex_urp,
 		g_checksum_update (checksum, (guchar *)cnonce, strlen (cnonce));
                 g_strlcpy (hex_a1, g_checksum_get_string (checksum), 33);
 		g_checksum_free (checksum);
+		return TRUE;
 	}
 }
 
-static void
+static gboolean
 recompute_hex_a1 (SoupAuthDigestPrivate *priv)
 {
-	soup_auth_digest_compute_hex_a1 (priv->hex_urp,
-					 priv->algorithm,
-					 priv->nonce,
-					 priv->cnonce,
-					 priv->hex_a1);
+	return soup_auth_digest_compute_hex_a1 (priv->hex_urp,
+						priv->algorithm,
+						priv->nonce,
+						priv->cnonce,
+						priv->hex_a1);
 }
 
 static void
@@ -321,13 +328,19 @@ soup_auth_digest_authenticate (SoupAuth *auth, const char *username,
 
 	priv->user = g_strdup (username);
 
-	/* compute "URP" (user:realm:password) */
-	soup_auth_digest_compute_hex_urp (username, soup_auth_get_realm (auth),
-					  password ? password : "",
-					  priv->hex_urp);
-
-	/* And compute A1 from that */
-	recompute_hex_a1 (priv);
+	/* compute "URP" (user:realm:password), and A1 from that */
+	if (!soup_auth_digest_compute_hex_urp (username, soup_auth_get_realm (auth),
+					       password ? password : "",
+					       priv->hex_urp) ||
+	    !recompute_hex_a1 (priv)) {
+		g_clear_pointer (&priv->cnonce, g_free);
+		g_clear_pointer (&priv->user, g_free);
+		memset (priv->hex_urp, 0, sizeof (priv->hex_urp));
+		memset (priv->hex_a1, 0, sizeof (priv->hex_a1));
+		/* Otherwise a message paused for an asynchronous
+		 * authenticate would wait forever */
+		soup_auth_cancel (auth);
+	}
 }
 
 static gboolean
@@ -338,7 +351,7 @@ soup_auth_digest_is_authenticated (SoupAuth *auth)
 	return priv->cnonce != NULL;
 }
 
-void
+gboolean
 soup_auth_digest_compute_response (const char        *method,
 				   const char        *uri,
 				   const char        *hex_a1,
@@ -353,6 +366,8 @@ soup_auth_digest_compute_response (const char        *method,
 
 	/* compute A2 */
 	checksum = g_checksum_new (G_CHECKSUM_MD5);
+	if (!checksum)
+		return FALSE;
 	g_checksum_update (checksum, (guchar *)method, strlen (method));
 	g_checksum_update (checksum, (guchar *)":", 1);
 	g_checksum_update (checksum, (guchar *)uri, strlen (uri));
@@ -361,6 +376,8 @@ soup_auth_digest_compute_response (const char        *method,
 
 	/* compute KD */
 	checksum = g_checksum_new (G_CHECKSUM_MD5);
+	if (!checksum)
+		return FALSE;
 	g_checksum_update (checksum, (guchar *)hex_a1, strlen (hex_a1));
 	g_checksum_update (checksum, (guchar *)":", 1);
 	g_checksum_update (checksum, (guchar *)nonce, strlen (nonce));
@@ -386,6 +403,7 @@ soup_auth_digest_compute_response (const char        *method,
 	g_checksum_update (checksum, (guchar *)hex_a2, 32);
 	memcpy (response, g_checksum_get_string (checksum), sizeof (char) * 33);
 	g_checksum_free (checksum);
+	return TRUE;
 }
 
 static void
@@ -437,10 +455,13 @@ soup_auth_digest_get_authorization (SoupAuth *auth, SoupMessage *msg)
         g_assert (priv->nonce);
         g_assert (!priv->qop || priv->cnonce);
 
-	soup_auth_digest_compute_response (soup_message_get_method (msg), url, priv->hex_a1,
-					   priv->qop, priv->nonce,
-					   priv->cnonce, priv->nc,
-					   response);
+	if (!soup_auth_digest_compute_response (soup_message_get_method (msg), url, priv->hex_a1,
+						priv->qop, priv->nonce,
+						priv->cnonce, priv->nc,
+						response)) {
+		g_free (url);
+		return NULL;
+	}
 
 	out = g_string_new ("Digest ");
 

@@ -303,15 +303,18 @@ check_hex_urp (SoupAuthDomain    *domain,
 		return FALSE;
 	}
 
-	soup_auth_digest_compute_hex_a1 (hex_urp,
-					 SOUP_AUTH_DIGEST_ALGORITHM_MD5,
-					 nonce, cnonce, hex_a1);
-	soup_auth_digest_compute_response (soup_server_message_get_method (msg),
-					   uri,
-					   hex_a1,
-					   SOUP_AUTH_DIGEST_QOP_AUTH,
-					   nonce, cnonce, nonce_count,
-					   computed_response);
+	if (!soup_auth_digest_compute_hex_a1 (hex_urp,
+					      SOUP_AUTH_DIGEST_ALGORITHM_MD5,
+					      nonce, cnonce, hex_a1) ||
+	    !soup_auth_digest_compute_response (soup_server_message_get_method (msg),
+						uri,
+						hex_a1,
+						SOUP_AUTH_DIGEST_QOP_AUTH,
+						nonce, cnonce, nonce_count,
+						computed_response)) {
+		g_mutex_unlock (&priv->nonce_lock);
+		return FALSE;
+	}
 
 	accept = strcmp (response, computed_response) == 0;
 	if (accept)
@@ -440,7 +443,8 @@ soup_auth_domain_digest_challenge (SoupAuthDomain    *domain,
  * that the encoded password returned by this method is identical to
  * the encoded password stored in an Apache .htdigest file.)
  *
- * Returns: the encoded password
+ * Returns: (nullable): the encoded password, or %NULL if MD5 is not
+ *   available
  **/
 char *
 soup_auth_domain_digest_encode_password (const char *username,
@@ -449,7 +453,8 @@ soup_auth_domain_digest_encode_password (const char *username,
 {
 	char hex_urp[33];
 
-	soup_auth_digest_compute_hex_urp (username, realm, password, hex_urp);
+	if (!soup_auth_digest_compute_hex_urp (username, realm, password, hex_urp))
+		return NULL;
 	return g_strdup (hex_urp);
 }
 
@@ -480,10 +485,12 @@ soup_auth_domain_digest_check_password (SoupAuthDomain    *domain,
 		return FALSE;
 	}
 
-	soup_auth_digest_compute_hex_urp (username,
-					  soup_auth_domain_get_realm (domain),
-					  password, hex_urp);
-	accept = check_hex_urp (domain, msg, params, username, hex_urp);
+	if (soup_auth_digest_compute_hex_urp (username,
+					      soup_auth_domain_get_realm (domain),
+					      password, hex_urp))
+		accept = check_hex_urp (domain, msg, params, username, hex_urp);
+	else
+		accept = FALSE;
 	soup_header_free_param_list (params);
 	return accept;
 }
