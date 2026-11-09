@@ -29,6 +29,17 @@ static const StrictnessTest strictness_tests[] = {
 	  FALSE, FALSE, SOUP_STATUS_OK },
 };
 
+/* When the server rejects the client certificate, it can close the
+ * connection before the client has read the alert. The client then sees
+ * a closed connection, or partial input if it was reading the response.
+ */
+static gboolean
+connection_closed_by_peer (const GError *error)
+{
+        return g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CONNECTION_CLOSED) ||
+               g_error_matches (error, G_IO_ERROR, G_IO_ERROR_PARTIAL_INPUT);
+}
+
 static gboolean
 accept_certificate (SoupMessage *msg,
 		    GTlsCertificate *certificate,
@@ -185,7 +196,7 @@ do_tls_interaction_test (gconstpointer data)
 	/* Sometimes glib-networking fails to report the error as certificate required
 	 * and we end up with connection reset by peer because the server closes the connection
 	 */
-	if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CONNECTION_CLOSED))
+	if (!connection_closed_by_peer (error))
 		g_assert_error (error, G_TLS_ERROR, G_TLS_ERROR_CERTIFICATE_REQUIRED);
 	g_clear_error (&error);
 	g_bytes_unref (body);
@@ -331,7 +342,7 @@ do_tls_interaction_msg_test (gconstpointer data)
         /* Not handling request-certificate signal */
         msg = soup_message_new_from_uri ("GET", uri);
         body = soup_test_session_async_send (session, msg, NULL, &error);
-        if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CONNECTION_CLOSED))
+        if (!connection_closed_by_peer (error))
                 g_assert_error (error, G_TLS_ERROR, G_TLS_ERROR_CERTIFICATE_REQUIRED);
         g_clear_error (&error);
         g_bytes_unref (body);
@@ -364,7 +375,7 @@ do_tls_interaction_msg_test (gconstpointer data)
         msg = soup_message_new_from_uri ("GET", uri);
         soup_message_add_flags (msg, SOUP_MESSAGE_NEW_CONNECTION);
         body = soup_test_session_async_send (session, msg, NULL, &error);
-        if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CONNECTION_CLOSED))
+        if (!connection_closed_by_peer (error))
                 g_assert_error (error, G_TLS_ERROR, G_TLS_ERROR_CERTIFICATE_REQUIRED);
         g_clear_error (&error);
         g_bytes_unref (body);
@@ -383,7 +394,7 @@ do_tls_interaction_msg_test (gconstpointer data)
                           G_CALLBACK (request_certificate_cb),
                           wrong_certificate);
         body = soup_test_session_async_send (session, msg, NULL, &error);
-        if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CONNECTION_CLOSED))
+        if (!connection_closed_by_peer (error))
                 g_assert_error (error, G_TLS_ERROR, G_TLS_ERROR_CERTIFICATE_REQUIRED);
         g_assert_null (body);
         g_clear_error (&error);
@@ -396,7 +407,7 @@ do_tls_interaction_msg_test (gconstpointer data)
                           G_CALLBACK (request_certificate_cb),
                           NULL);
         body = soup_test_session_async_send (session, msg, NULL, &error);
-        if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CONNECTION_CLOSED))
+        if (!connection_closed_by_peer (error))
                 g_assert_error (error, G_TLS_ERROR, G_TLS_ERROR_CERTIFICATE_REQUIRED);
         g_clear_error (&error);
         g_bytes_unref (body);
@@ -433,7 +444,7 @@ do_tls_interaction_msg_test (gconstpointer data)
                           G_CALLBACK (request_certificate_async_cb),
                           wrong_certificate);
         body = soup_test_session_async_send (session, msg, NULL, &error);
-        if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CONNECTION_CLOSED))
+        if (!connection_closed_by_peer (error))
                 g_assert_error (error, G_TLS_ERROR, G_TLS_ERROR_CERTIFICATE_REQUIRED);
         g_assert_null (body);
         g_clear_error (&error);
@@ -446,7 +457,7 @@ do_tls_interaction_msg_test (gconstpointer data)
                           G_CALLBACK (request_certificate_async_cb),
                           NULL);
         body = soup_test_session_async_send (session, msg, NULL, &error);
-        if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CONNECTION_CLOSED))
+        if (!connection_closed_by_peer (error))
                 g_assert_error (error, G_TLS_ERROR, G_TLS_ERROR_CERTIFICATE_REQUIRED);
         g_assert_null (body);
         g_clear_error (&error);
