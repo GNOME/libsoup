@@ -62,6 +62,11 @@ server_callback  (SoupServer        *server,
 			soup_message_headers_append (response_headers,
 						     "Strict-Transport-Security",
 						     "max-age=3155760000");
+		} else if (strcmp (path, "/huge-max-age") == 0) {
+			/* Too far in the future to be represented by a GDateTime. */
+			soup_message_headers_append (response_headers,
+						     "Strict-Transport-Security",
+						     "max-age=999999999999");
 		}
 	}
 }
@@ -157,6 +162,22 @@ get_stored_integer (const char *host,
 	sqlite3_close (db);
 
 	return value;
+}
+
+/* Returns the only policy in a new SoupHSTSEnforcerDB for DB_FILE. */
+static SoupHSTSPolicy *
+load_only_policy (void)
+{
+	SoupHSTSEnforcer *enforcer = soup_hsts_enforcer_db_new (DB_FILE);
+	GList *policies = soup_hsts_enforcer_get_policies (enforcer, FALSE);
+	SoupHSTSPolicy *policy;
+
+	g_assert_cmpint (g_list_length (policies), ==, 1);
+	policy = policies->data;
+	g_list_free (policies);
+	g_object_unref (enforcer);
+
+	return policy;
 }
 
 static SoupSession *
@@ -257,6 +278,49 @@ do_hsts_db_century_test (void)
 	g_remove (DB_FILE);
 }
 
+static void
+do_hsts_db_huge_max_age_test (void)
+{
+	SoupSession *session = hsts_db_session_new ();
+	session_get_uri (session, "https://localhost/huge-max-age", SOUP_STATUS_OK, FALSE);
+	session_get_uri (session, "http://localhost", SOUP_STATUS_OK, TRUE);
+	soup_test_session_abort_unref (session);
+
+	/* The policy must have been persisted. */
+	session = hsts_db_session_new ();
+	session_get_uri (session, "http://localhost", SOUP_STATUS_OK, TRUE);
+	soup_test_session_abort_unref (session);
+
+	g_remove (DB_FILE);
+}
+
+static void
+do_hsts_db_ulong_max_max_age_test (void)
+{
+	SoupHSTSEnforcer *enforcer;
+	SoupHSTSPolicy *policy, *reloaded;
+
+	/* Where long is 64 bits, G_MAXULONG doesn't fit in SQLite's
+	 * signed integers. It must still be stored as an integer and
+	 * come back unchanged, so that seeing the same header again
+	 * doesn't change the policy. */
+	g_remove (DB_FILE);
+	enforcer = soup_hsts_enforcer_db_new (DB_FILE);
+	policy = soup_hsts_policy_new ("localhost", G_MAXULONG, FALSE);
+	soup_hsts_enforcer_set_policy (enforcer, policy);
+	g_object_unref (enforcer);
+
+	g_assert_cmpuint (get_stored_integer ("localhost", "max_age"), ==, soup_hsts_policy_get_max_age (policy));
+
+	reloaded = load_only_policy ();
+	g_assert_cmpuint (soup_hsts_policy_get_max_age (reloaded), ==, soup_hsts_policy_get_max_age (policy));
+	g_assert_true (soup_hsts_policy_equal (reloaded, policy));
+	soup_hsts_policy_free (reloaded);
+	soup_hsts_policy_free (policy);
+
+	g_remove (DB_FILE);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -281,6 +345,8 @@ main (int argc, char **argv)
 	g_test_add_func ("/hsts-db/large-max-age", do_hsts_db_large_max_age_test);
 	g_test_add_func ("/hsts-db/host-case", do_hsts_db_host_case_test);
 	g_test_add_func ("/hsts-db/century", do_hsts_db_century_test);
+	g_test_add_func ("/hsts-db/huge-max-age", do_hsts_db_huge_max_age_test);
+	g_test_add_func ("/hsts-db/ulong-max-max-age", do_hsts_db_ulong_max_max_age_test);
 
 	ret = g_test_run ();
 

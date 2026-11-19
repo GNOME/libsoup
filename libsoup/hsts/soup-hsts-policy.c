@@ -130,7 +130,8 @@ is_hostname_valid (const char *hostname)
  *
  * @max_age is used to set the "expires" attribute on the policy; pass
  * %SOUP_HSTS_POLICY_MAX_AGE_PAST for an already-expired policy, or a
- * lifetime in seconds.
+ * lifetime in seconds. Values larger than %G_MAXINT64 are clamped to
+ * %G_MAXINT64.
  *
  * If @include_subdomains is %TRUE, the strict transport security policy
  * must also be enforced on all subdomains of @domain.
@@ -152,7 +153,17 @@ soup_hsts_policy_new (const char *domain,
                 expires = g_date_time_new_from_unix_utc (0);
 	} else {
                 GDateTime *now = g_date_time_new_now_utc ();
-                expires = g_date_time_add_seconds (now, max_age);
+
+                /* A max-age too large for GDateTime to represent is
+                 * clamped to the latest representable date. Otherwise
+                 * the policy would end up without an expiration date,
+                 * that is, as a session policy.
+                 */
+                if ((guint64)max_age > (guint64)(SOUP_DATE_TIME_MAX_UNIX - g_date_time_to_unix (now)))
+                        expires = g_date_time_new_from_unix_utc (SOUP_DATE_TIME_MAX_UNIX);
+                else
+                        expires = g_date_time_add_seconds (now, max_age);
+
                 g_date_time_unref (now);
         }
 
@@ -171,7 +182,7 @@ soup_hsts_policy_new (const char *domain,
  * @include_subdomains: %TRUE if the policy applies on subdomains
  *
  * Full version of [ctor@HSTSPolicy.new], to use with an existing
- * expiration date.
+ * expiration date. As there, @max_age is clamped to %G_MAXINT64.
  *
  * See [ctor@HSTSPolicy.new] for details.
  *
@@ -199,7 +210,11 @@ soup_hsts_policy_new_full (const char *domain,
 		policy->domain = g_strdup (domain);
 	}
 
-	policy->max_age = max_age;
+	/* Where long is 64 bits, clamp max_age so that it fits in
+	 * the signed 64-bit integers that SQLite stores, letting
+	 * SoupHSTSEnforcerDB save it and load it back unchanged.
+	 */
+	policy->max_age = (guint64)max_age > G_MAXINT64 ? (unsigned long)G_MAXINT64 : max_age;
 	policy->expires = expires ? g_date_time_ref (expires) : NULL;
 	policy->include_subdomains = include_subdomains;
 
