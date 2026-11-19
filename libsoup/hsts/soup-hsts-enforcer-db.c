@@ -128,7 +128,7 @@ soup_hsts_enforcer_db_new (const char *filename)
 #define QUERY_ALL "SELECT id, host, max_age, expiry, include_subdomains FROM soup_hsts_policies;"
 #define CREATE_TABLE "CREATE TABLE soup_hsts_policies (id INTEGER PRIMARY KEY, host TEXT UNIQUE, max_age INTEGER, expiry INTEGER, include_subdomains INTEGER)"
 /* Host names are compared case-insensitively, as the enforcer does. */
-#define QUERY_INSERT "INSERT OR REPLACE INTO soup_hsts_policies VALUES((SELECT id FROM soup_hsts_policies WHERE host=%Q COLLATE NOCASE), %Q, %lu, %lld, %u);"
+#define QUERY_INSERT "INSERT OR REPLACE INTO soup_hsts_policies VALUES((SELECT id FROM soup_hsts_policies WHERE host=%Q COLLATE NOCASE), %Q, %lld, %lld, %u);"
 #define QUERY_DELETE "DELETE FROM soup_hsts_policies WHERE host=%Q COLLATE NOCASE;"
 
 enum {
@@ -162,7 +162,7 @@ query_all_callback (void *data, int argc, char **argv, char **colname)
 		return 0;
 
 	expires = g_date_time_new_from_unix_utc (expire_time);
-	max_age = strtoul (argv[COL_MAX_AGE], NULL, 10);
+	max_age = g_ascii_strtoull (argv[COL_MAX_AGE], NULL, 10);
 	include_subdomains = (g_strcmp0 (argv[COL_SUBDOMAINS], "1") == 0);
 
 	policy = soup_hsts_policy_new_full (host, max_age, expires, include_subdomains);
@@ -282,7 +282,7 @@ soup_hsts_enforcer_db_changed (SoupHSTSEnforcer *hsts_enforcer,
 		query = sqlite3_mprintf (QUERY_INSERT,
 					 soup_hsts_policy_get_domain (new_policy),
 					 soup_hsts_policy_get_domain (new_policy),
-					 soup_hsts_policy_get_max_age (new_policy),
+					 (long long)soup_hsts_policy_get_max_age (new_policy),
 					 (long long)expires,
 					 soup_hsts_policy_includes_subdomains (new_policy));
 		g_assert (query);
