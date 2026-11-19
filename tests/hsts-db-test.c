@@ -4,6 +4,7 @@
 #include <glib/gstdio.h>
 
 #include <stdio.h>
+#include <sqlite3.h>
 #include "soup-uri-utils-private.h"
 
 #define DB_FILE "hsts-db.sqlite"
@@ -56,6 +57,11 @@ server_callback  (SoupServer        *server,
 			soup_message_headers_append (response_headers,
 						     "Strict-Transport-Security",
 						     "max-age=631138519");
+		} else if (strcmp (path, "/century") == 0) {
+			/* Expires after 2106, when Unix time no longer fits in 32 bits. */
+			soup_message_headers_append (response_headers,
+						     "Strict-Transport-Security",
+						     "max-age=3155760000");
 		}
 	}
 }
@@ -127,6 +133,30 @@ on_request_queued (SoupSession *session,
 	g_signal_connect (msg, "restarted", G_CALLBACK (on_message_restarted), NULL);
 
 	rewrite_message_uri (msg);
+}
+
+/* Returns the value stored in @column for @host, asserting that
+ * SQLite stored it as an INTEGER and not, for example, as a REAL. */
+static gint64
+get_stored_integer (const char *host,
+		    const char *column)
+{
+	sqlite3 *db;
+	sqlite3_stmt *stmt;
+	char *query;
+	gint64 value;
+
+	g_assert_cmpint (sqlite3_open (DB_FILE, &db), ==, SQLITE_OK);
+	query = sqlite3_mprintf ("SELECT %s FROM soup_hsts_policies WHERE host=%Q;", column, host);
+	g_assert_cmpint (sqlite3_prepare_v2 (db, query, -1, &stmt, NULL), ==, SQLITE_OK);
+	g_assert_cmpint (sqlite3_step (stmt), ==, SQLITE_ROW);
+	g_assert_cmpint (sqlite3_column_type (stmt, 0), ==, SQLITE_INTEGER);
+	value = sqlite3_column_int64 (stmt, 0);
+	sqlite3_finalize (stmt);
+	sqlite3_free (query);
+	sqlite3_close (db);
+
+	return value;
 }
 
 static SoupSession *
@@ -208,6 +238,25 @@ do_hsts_db_host_case_test (void)
 	g_remove (DB_FILE);
 }
 
+static void
+do_hsts_db_century_test (void)
+{
+	SoupSession *session = hsts_db_session_new ();
+	session_get_uri (session, "https://localhost/century", SOUP_STATUS_OK, FALSE);
+	session_get_uri (session, "http://localhost", SOUP_STATUS_OK, TRUE);
+	soup_test_session_abort_unref (session);
+
+	/* Check the stored value directly, as the reload below only
+	 * fails where long is 32 bits. */
+	g_assert_cmpint (get_stored_integer ("localhost", "expiry"), >, G_MAXUINT32);
+
+	session = hsts_db_session_new ();
+	session_get_uri (session, "http://localhost", SOUP_STATUS_OK, TRUE);
+	soup_test_session_abort_unref (session);
+
+	g_remove (DB_FILE);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -231,6 +280,7 @@ main (int argc, char **argv)
 	g_test_add_func ("/hsts-db/subdomains", do_hsts_db_subdomains_test);
 	g_test_add_func ("/hsts-db/large-max-age", do_hsts_db_large_max_age_test);
 	g_test_add_func ("/hsts-db/host-case", do_hsts_db_host_case_test);
+	g_test_add_func ("/hsts-db/century", do_hsts_db_century_test);
 
 	ret = g_test_run ();
 
