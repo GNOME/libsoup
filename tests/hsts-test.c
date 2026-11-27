@@ -466,6 +466,41 @@ do_hsts_redirect_to_insecure_test (void)
 	g_object_unref (enforcer);
 }
 
+static gboolean
+accept_certificate_cb (SoupMessage          *msg,
+		       GTlsCertificate      *certificate,
+		       GTlsCertificateFlags  errors,
+		       gpointer              user_data)
+{
+	return TRUE;
+}
+
+/* The test certificate is not valid for subdomain.localhost. */
+static void
+do_hsts_tls_errors_test (void)
+{
+	SoupHSTSEnforcer *enforcer = soup_hsts_enforcer_new ();
+	SoupSession *session = hsts_session_new (enforcer);
+	SoupMessage *msg;
+	GBytes *body;
+	GError *error = NULL;
+
+	msg = soup_message_new ("GET", "https://subdomain.localhost/long-lasting");
+	soup_message_add_flags (msg, SOUP_MESSAGE_NO_REDIRECT);
+	g_signal_connect (msg, "accept-certificate", G_CALLBACK (accept_certificate_cb), NULL);
+	body = soup_session_send_and_read (session, msg, NULL, &error);
+	g_assert_no_error (error);
+	soup_test_assert_message_status (msg, SOUP_STATUS_OK);
+	g_assert_cmpuint (soup_message_get_tls_peer_certificate_errors (msg), !=, 0);
+	g_bytes_unref (body);
+	g_object_unref (msg);
+
+	g_assert_false (soup_hsts_enforcer_has_valid_policy (enforcer, "subdomain.localhost"));
+
+	soup_test_session_abort_unref (session);
+	g_object_unref (enforcer);
+}
+
 static void
 do_hsts_upgraded_sts_header_test (void)
 {
@@ -709,6 +744,7 @@ main (int argc, char **argv)
 	g_test_add_func ("/hsts/insecure-sts", do_hsts_insecure_sts_test);
 	g_test_add_func ("/hsts/redirect-to-insecure", do_hsts_redirect_to_insecure_test);
 	g_test_add_func ("/hsts/upgraded-sts-header", do_hsts_upgraded_sts_header_test);
+	g_test_add_func ("/hsts/tls-errors", do_hsts_tls_errors_test);
 	g_test_add_func ("/hsts/missing-values", do_hsts_missing_values_test);
 	g_test_add_func ("/hsts/invalid-values", do_hsts_invalid_values_test);
 	g_test_add_func ("/hsts/extra-values", do_hsts_extra_values_test);

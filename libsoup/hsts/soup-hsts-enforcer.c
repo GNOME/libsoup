@@ -470,6 +470,9 @@ got_sts_header_cb (SoupMessage *msg, gpointer user_data)
 	if (!soup_uri_is_https (uri))
 		return;
 
+	if (soup_message_get_tls_peer_certificate_errors (msg))
+		return;
+
 	if (g_hostname_is_ip_address (g_uri_get_host (uri)))
 		return;
 
