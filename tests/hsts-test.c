@@ -337,6 +337,7 @@ do_hsts_superdomain_test (void)
 	/* This should work, as we have a long-lasting policy in place. If it fails,
 	   the subdomain policy has modified the superdomain's policy, which is wrong. */
 	session_get_uri (session, "http://localhost", SOUP_STATUS_OK, TRUE);
+	soup_test_session_abort_unref (session);
 	g_object_unref (enforcer);
 }
 
