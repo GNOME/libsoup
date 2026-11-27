@@ -464,6 +464,14 @@ static void
 got_sts_header_cb (SoupMessage *msg, gpointer user_data)
 {
 	SoupHSTSEnforcer *hsts_enforcer = SOUP_HSTS_ENFORCER (user_data);
+	GUri *uri = soup_message_get_uri (msg);
+
+	/* The message may have been redirected to http since it was queued. */
+	if (!soup_uri_is_https (uri))
+		return;
+
+	if (g_hostname_is_ip_address (g_uri_get_host (uri)))
+		return;
 
 	soup_hsts_enforcer_process_sts_header (hsts_enforcer, msg);
 }
@@ -528,11 +536,6 @@ preprocess_request (SoupHSTSEnforcer *enforcer, SoupMessage *msg)
 			soup_message_hsts_enforced (msg);
 		}
 		g_free (canonicalized);
-	} else if (soup_uri_is_https (uri)) {
-		soup_message_add_header_handler (msg, "got-headers",
-						 "Strict-Transport-Security",
-						 G_CALLBACK (got_sts_header_cb),
-						 enforcer);
 	}
 }
 
@@ -555,6 +558,10 @@ soup_hsts_enforcer_request_queued (SoupSessionFeature *feature,
 				   SoupMessage        *msg)
 {
 	g_signal_connect (msg, "restarted", G_CALLBACK (message_restarted_cb), feature);
+	soup_message_add_header_handler (msg, "got-headers",
+					 "Strict-Transport-Security",
+					 G_CALLBACK (got_sts_header_cb),
+					 feature);
 	preprocess_request (SOUP_HSTS_ENFORCER (feature), msg);
 }
 

@@ -97,6 +97,10 @@ server_callback  (SoupServer        *server,
 			soup_message_headers_append (response_headers,
 						     "Strict-Transport-Security",
 						     "MAX-AGE=3600; includesubdomains");
+		} else if (strcmp (path, "/redirect-to-insecure") == 0) {
+			/* The http server sends an STS header for /insecure. */
+			soup_server_message_set_redirect (msg, SOUP_STATUS_MOVED_PERMANENTLY,
+							  "http://localhost/insecure");
 		} else if (strcmp (path, "/optional-quotations") == 0) {
 			soup_message_headers_append (response_headers,
 						     "Strict-Transport-Security",
@@ -440,6 +444,42 @@ do_hsts_ip_address_test (void)
 }
 
 static void
+do_hsts_redirect_to_insecure_test (void)
+{
+	SoupHSTSEnforcer *enforcer = soup_hsts_enforcer_new ();
+	SoupSession *session = hsts_session_new (enforcer);
+	SoupMessage *msg;
+	GBytes *body;
+	GError *error = NULL;
+
+	msg = soup_message_new ("GET", "https://localhost/redirect-to-insecure");
+	body = soup_session_send_and_read (session, msg, NULL, &error);
+	g_assert_no_error (error);
+	soup_test_assert_message_status (msg, SOUP_STATUS_OK);
+	g_assert_true (soup_uri_is_http (soup_message_get_uri (msg)));
+	g_bytes_unref (body);
+	g_object_unref (msg);
+
+	g_assert_false (soup_hsts_enforcer_has_valid_policy (enforcer, "localhost"));
+
+	soup_test_session_abort_unref (session);
+	g_object_unref (enforcer);
+}
+
+static void
+do_hsts_upgraded_sts_header_test (void)
+{
+	SoupSession *session = hsts_session_new (NULL);
+
+	session_get_uri (session, "https://localhost/long-lasting", SOUP_STATUS_OK, FALSE);
+	/* Upgraded to https://localhost/delete, which sends max-age=0. */
+	session_get_uri (session, "http://localhost/delete", SOUP_STATUS_OK, TRUE);
+	session_get_uri (session, "http://localhost", SOUP_STATUS_MOVED_PERMANENTLY, FALSE);
+
+	soup_test_session_abort_unref (session);
+}
+
+static void
 do_hsts_utf8_address_test (void)
 {
 	SoupSession *session = hsts_session_new (NULL);
@@ -667,6 +707,8 @@ main (int argc, char **argv)
 	g_test_add_func ("/hsts/superdomain", do_hsts_superdomain_test);
 	g_test_add_func ("/hsts/multiple-headers", do_hsts_multiple_headers_test);
 	g_test_add_func ("/hsts/insecure-sts", do_hsts_insecure_sts_test);
+	g_test_add_func ("/hsts/redirect-to-insecure", do_hsts_redirect_to_insecure_test);
+	g_test_add_func ("/hsts/upgraded-sts-header", do_hsts_upgraded_sts_header_test);
 	g_test_add_func ("/hsts/missing-values", do_hsts_missing_values_test);
 	g_test_add_func ("/hsts/invalid-values", do_hsts_invalid_values_test);
 	g_test_add_func ("/hsts/extra-values", do_hsts_extra_values_test);
