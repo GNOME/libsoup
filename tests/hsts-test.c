@@ -428,10 +428,15 @@ do_hsts_optional_quotations_test (void)
 static void
 do_hsts_ip_address_test (void)
 {
-	SoupSession *session = hsts_session_new (NULL);
-	session_get_uri (session, "https://127.0.0.1/basic", SOUP_STATUS_OK, FALSE);
+	SoupHSTSEnforcer *enforcer = soup_hsts_enforcer_new ();
+	SoupSession *session = hsts_session_new (enforcer);
+
+	session_get_uri (session, "https://127.0.0.1/long-lasting", SOUP_STATUS_OK, FALSE);
+	g_assert_null (soup_hsts_enforcer_get_policies (enforcer, TRUE));
 	session_get_uri (session, "http://127.0.0.1/", SOUP_STATUS_MOVED_PERMANENTLY, FALSE);
+
 	soup_test_session_abort_unref (session);
+	g_object_unref (enforcer);
 }
 
 static void
