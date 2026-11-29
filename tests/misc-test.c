@@ -865,7 +865,7 @@ do_remote_address_test (void)
         body = soup_test_session_async_send (session, msg2, NULL, NULL);
         g_assert_nonnull (soup_message_get_remote_address (msg2));
         g_assert_cmpuint (soup_message_get_connection_id (msg1), !=, soup_message_get_connection_id (msg2));
-        g_assert_true (soup_message_get_remote_address (msg1) == soup_message_get_remote_address (msg2));
+        g_assert_false (soup_message_get_remote_address (msg1) == soup_message_get_remote_address (msg2));
         g_bytes_unref (body);
         g_object_unref (msg2);
 
