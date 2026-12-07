@@ -295,6 +295,35 @@ do_hsts_db_huge_max_age_test (void)
 }
 
 static void
+do_hsts_db_huge_expiry_test (void)
+{
+	sqlite3 *db;
+	SoupSession *session;
+	SoupHSTSPolicy *policy;
+
+	/* A stored expiry beyond what GDateTime can represent must
+	 * still load as a persistent, valid policy. */
+	g_remove (DB_FILE);
+	g_assert_cmpint (sqlite3_open (DB_FILE, &db), ==, SQLITE_OK);
+	g_assert_cmpint (sqlite3_exec (db,
+				       "CREATE TABLE soup_hsts_policies (id INTEGER PRIMARY KEY, host TEXT UNIQUE, max_age INTEGER, expiry INTEGER, include_subdomains INTEGER);"
+				       "INSERT INTO soup_hsts_policies VALUES (NULL, 'localhost', 999999999999, 999999999999999, 0);",
+				       NULL, NULL, NULL), ==, SQLITE_OK);
+	sqlite3_close (db);
+
+	policy = load_only_policy ();
+	g_assert_false (soup_hsts_policy_is_session_policy (policy));
+	g_assert_cmpint (g_date_time_get_year (soup_hsts_policy_get_expires (policy)), ==, 9999);
+	soup_hsts_policy_free (policy);
+
+	session = hsts_db_session_new ();
+	session_get_uri (session, "http://localhost", SOUP_STATUS_OK, TRUE);
+	soup_test_session_abort_unref (session);
+
+	g_remove (DB_FILE);
+}
+
+static void
 do_hsts_db_ulong_max_max_age_test (void)
 {
 	SoupHSTSEnforcer *enforcer;
@@ -346,6 +375,7 @@ main (int argc, char **argv)
 	g_test_add_func ("/hsts-db/host-case", do_hsts_db_host_case_test);
 	g_test_add_func ("/hsts-db/century", do_hsts_db_century_test);
 	g_test_add_func ("/hsts-db/huge-max-age", do_hsts_db_huge_max_age_test);
+	g_test_add_func ("/hsts-db/huge-expiry", do_hsts_db_huge_expiry_test);
 	g_test_add_func ("/hsts-db/ulong-max-max-age", do_hsts_db_ulong_max_max_age_test);
 
 	ret = g_test_run ();
