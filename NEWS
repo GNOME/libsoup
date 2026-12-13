@@ -1,3 +1,22 @@
+Changes in libsoup from 3.8.1 to 3.8.2:
+
+* auth-digest: Support the SHA-256 and SHA-256-sess algorithms in the client [Thomas Bechtold]
+* auth-digest: Fail authentication instead of crashing when MD5 is unavailable, such as with FIPS [Thomas Bechtold]
+* content-decoder: Decode gzip regardless of the `Content-Type` [Patrick Griffis]
+* Improvements to HSTS handling:
+    * Only process `Strict-Transport-Security` headers according to the URI of the response, so they are ignored after a redirect to http and processed for loads upgraded to https [Claudio Saavedra]
+    * Ignore `Strict-Transport-Security` headers received with TLS errors [Claudio Saavedra]
+    * Only accept digits in the `max-age` directive [Claudio Saavedra]
+    * Don't turn policies with a huge `max-age` into session policies [Claudio Saavedra]
+    * Return `NULL` from `soup_hsts_policy_new_from_response()` for IP addresses [Claudio Saavedra]
+    * Don't emit a critical warning for invalid punycode domains [Claudio Saavedra]
+    * hsts-enforcer-db: Compare host names case-insensitively [Claudio Saavedra]
+    * hsts-enforcer-db: Don't truncate expiry dates on platforms with 32-bit `long` [Claudio Saavedra]
+    * hsts-enforcer-db: Don't load policies with a huge expiry as session policies [Claudio Saavedra]
+* headers: Speed up collapsing continuation lines during parsing [Milan Crha]
+* connection-manager: Fix a thread-safety issue by not sharing `GNetworkAddress` across connections [Mike Gorse]
+* tests: Fix a race in ssl-test with TLS 1.3 [Khem Raj]
+
 Changes in libsoup from 3.8.0 to 3.8.1:
 
 * Limit the size of intermediate (redirect and auth) response bodies [Milan Crha]
