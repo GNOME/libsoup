@@ -172,7 +172,7 @@ parse_year (int *year, const char **date_string)
 	while (*end == ' ' || *end == '-')
 		end++;
 	*date_string = end;
-	return *year > 0 && *year < 9999;
+	return *year > 0 && *year <= 9999;
 }
 
 static inline gboolean

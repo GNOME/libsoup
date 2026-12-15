@@ -5,6 +5,7 @@
 
 #include "test-utils.h"
 #include "soup-cookie-jar-db.h"
+#include "soup-date-utils-private.h"
 #include <glib/gstdio.h>
 #include <stdint.h>
 #include <sqlite3.h>
@@ -471,6 +472,16 @@ do_cookies_parsing_max_age_long_overflow (void)
 }
 
 static void
+do_cookies_parsing_max_date (void)
+{
+        SoupCookie *cookie = soup_cookie_parse ("NAME=VALUE; Expires=Fri, 31 Dec 9999 23:59:59 GMT", NULL);
+        g_assert_nonnull (cookie);
+        g_assert_nonnull (soup_cookie_get_expires (cookie));
+        g_assert_cmpuint (g_date_time_to_unix (soup_cookie_get_expires (cookie)), ==, SOUP_DATE_TIME_MAX_UNIX);
+        soup_cookie_free (cookie);
+}
+
+static void
 do_cookies_parsing_int32_overflow (void)
 {
 	SoupCookie *cookie = soup_cookie_parse ("Age=1;expires=3Mar9    999:9:9+ 999999999-age=main=gne=", NULL);
@@ -483,11 +494,22 @@ do_cookies_parsing_int32_overflow (void)
 static void
 do_cookies_parsing_invalid_timezone (void)
 {
-	SoupCookie *cookie = soup_cookie_parse ("NAME=VALUE;expires=Mon, 31 Dec 9999 23:59:59 -1000", NULL);
-	g_test_bug ("https://gitlab.gnome.org/GNOME/libsoup/-/issues/459");
-	g_assert_nonnull (cookie);
-	g_assert_null (soup_cookie_get_expires (cookie));
-	soup_cookie_free (cookie);
+        SoupCookie *cookie1, *cookie2;
+
+        g_test_bug ("https://gitlab.gnome.org/GNOME/libsoup/-/issues/459");
+
+        cookie1 = soup_cookie_parse ("NAME=VALUE;expires=Mon, 31 Dec 1999 23:59:59 -99999", NULL);
+        g_assert_nonnull (cookie1);
+        cookie2 = soup_cookie_parse ("NAME=VALUE;expires=Mon, 31 Dec 1999 23:59:59", NULL);
+        g_assert_nonnull (cookie2);
+
+        g_assert_nonnull (soup_cookie_get_expires (cookie1));
+        g_assert_nonnull (soup_cookie_get_expires (cookie2));
+
+        g_assert_true (g_date_time_equal (soup_cookie_get_expires (cookie1), soup_cookie_get_expires (cookie2)));
+
+        soup_cookie_free (cookie1);
+        soup_cookie_free (cookie2);
 }
 
 static void
@@ -1302,6 +1324,7 @@ main (int argc, char **argv)
 	g_test_add_func ("/cookies/parsing/no-path-null-origin", do_cookies_parsing_nopath_nullorigin);
 	g_test_add_func ("/cookies/parsing/max-age-int32-overflow", do_cookies_parsing_max_age_int32_overflow);
 	g_test_add_func ("/cookies/parsing/max-age-long-overflow", do_cookies_parsing_max_age_long_overflow);
+	g_test_add_func ("/cookies/parsing/max-date", do_cookies_parsing_max_date);
 	g_test_add_func ("/cookies/parsing/int32-overflow", do_cookies_parsing_int32_overflow);
 	g_test_add_func ("/cookies/parsing/invalid-timezone", do_cookies_parsing_invalid_timezone);
 	g_test_add_func ("/cookies/parsing/equal-nullpath", do_cookies_equal_nullpath);

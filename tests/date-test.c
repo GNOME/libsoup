@@ -195,7 +195,6 @@ static const BadDate bad_dates[] = {
 	{ "Sat, 00-Nov-2004 08:09:07 GMT", NULL },
 	{ "Sat, 32-Nov-2004 08:09:07 GMT", NULL },
 	{ "Sat, 06-Nov-0 08:09:07 GMT", NULL },
-	{ "Sat, 06-Nov-9999 08:09:07 GMT", NULL },
 	{ "Sat, 06-Nov-2004 0-1:09:07 GMT", NULL },
 	{ "(Sat), Nov  6 -1:09:07 2004", NULL },
 	{ "Sat, 06-Nov-2004 24:09:07 GMT", NULL },
